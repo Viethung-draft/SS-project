@@ -1,0 +1,10 @@
+.deps/
+.venv/
+__pycache__/
+AGENTS.md
+*.zip
+*.mp4
+*.mp3
+*.wav
+!mau-thu/guitar-co-tieng-u.wav
+mau-thu/*.svg

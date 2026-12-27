@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="vi">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Phòng thu · Xử lý âm thanh</title>
+<style>
+* { box-sizing:border-box }
+body { margin:0; background:#101216; color:#f5f6f8; font:16px/1.5 "Segoe UI",sans-serif; color-scheme:dark; accent-color:#a4e7bd }
+main { width:min(920px,92%); margin:6vh auto }
+header,.row { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap }
+h1,h2,p { margin:0 }
+h1 { font-size:clamp(26px,4vw,38px); letter-spacing:-1px }
+h2 { font-size:19px }
+small,p { color:#b3bac7 }
+section { padding:24px; background:#1b1e24; border:1px solid #32363e; border-radius:16px; min-width:0 }
+section,fieldset { display:grid; gap:18px; align-content:start }
+fieldset { padding:0; border:0; margin:22px 0; min-width:0 }
+.grid { display:grid; grid-template-columns:1fr 1fr; gap:18px }
+button,a,input[type=text] { border:1px solid #464b57; padding:11px 17px; border-radius:10px; font:inherit; color:inherit; background:#292e37 }
+button,a { cursor:pointer; text-decoration:none; font-weight:600 }
+button:hover,a:hover { filter:brightness(1.15) }
+button:disabled { opacity:.55; cursor:wait }
+.primary { background:#a4e7bd; color:#10261c; border:0 }
+input[type=range],input[type=text],audio,video { width:100%; margin:0 }
+input[type=checkbox] { width:19px; height:19px; vertical-align:middle }
+video { max-height:320px }
+output,a { color:#a4e7bd }
+#name { overflow-wrap:anywhere }
+#status { margin:12px 0 }
+#plot { display:flex; height:144px; background:repeating-linear-gradient(to top,#39404a 0 1px,transparent 1px 33.333%); margin:0 0 24px 30px }
+#plot button { position:relative; padding:0; border:0; background:transparent; flex:1; min-width:0 }
+#plot i { position:absolute; inset:auto 9% 0; border-radius:3px 3px 0 0; background:#82dac1 }
+#plot button:is(:hover,:focus,[aria-pressed=true]) { background:#ffffff14 }
+#plot button:is(:hover,:focus,[aria-pressed=true]) i { background:#ffc373 }
+#plot span,.scale { font:12px monospace; color:#abbacc }
+#plot span { position:absolute; top:calc(100% + 7px); left:50%; transform:translateX(-50%) }
+.scale { float:left; height:144px; display:flex; flex-direction:column; justify-content:space-between }
+@media(max-width:530px) { #plot button:nth-child(even) span { display:none } }
+[hidden] { display:none }
+@media(max-width:650px) { .grid { grid-template-columns:1fr } section { padding:16px } }
+</style>
+<main>
+<header><h1>Xử lý âm thanh</h1><small>MP4 · WAV · MP3 &nbsp; / &nbsp; Tối đa 250 MB</small></header>
+<form>
+<fieldset>
+  <section>
+    <div class="row"><h2 id="name">Guitar mẫu</h2>
+    <button type="button" id="choose">Chọn tệp</button></div>
+    <input type="file" id="file" accept=".mp4,.wav,.mp3" hidden>
+    <div id="original"><audio controls src="/sample.wav"></audio></div>
+    <div class="row"><strong>Phổ bản gốc · Hz</strong><output id="reading">Phát để xem phổ</output></div>
+    <div>
+      <div class="scale"><span>0</span><span>−30</span><span>−60</span><span>−90</span></div>
+      <div id="plot" role="group" aria-label="Mức phổ theo dải tần, đơn vị dB"></div>
+    </div>
+    <small>Chọn một cột để theo dõi dải tần. Tạm dừng ở đoạn ít nhạc để tìm đỉnh kéo dài. Đỉnh cao cũng có thể là tiếng nhạc.</small>
+    <div class="row"><strong>Nghe trực tiếp</strong>
+      <label><input id="bypass" type="checkbox"> Nghe bản gốc</label></div>
+    <small>Chỉnh khi đang phát. Khi xuất, FFmpeg lọc phổ chi tiết hơn nên âm thanh có thể khác bản nghe thử.</small>
+  </section>
+  <div class="grid">
+    <section>
+      <h2>Giảm nhiễu</h2>
+      <label><span class="row">Rè và xì nền <output>45%</output></span>
+      <input type="range" min="0" max="100" name="noise" value="45"></label>
+      <label><input id="enabled" type="checkbox" checked> Lọc tiếng ù cố định</label>
+      <label for="freq">Tần số cần giảm (Hz)</label>
+      <input type="text" id="freq" value="50, 100" required>
+      <small>Nhập tối đa 12 tần số từ 20 đến 20.000 Hz, cách nhau bằng dấu phẩy.</small>
+    </section>
+    <section id="eq"><h2>Equalizer</h2></section>
+  </div>
+  <div class="row"><button type="button" id="reset">Đặt lại EQ</button>
+  <button class="primary">Xuất bản đã chỉnh</button></div>
+</fieldset>
+</form>
+<p role="status" id="status"></p>
+<section id="result" hidden>
+  <div class="row"><h2>Sau xử lý</h2><a id="download">Tải xuống</a></div>
+  <div id="preview"></div>
+</section>
+</main>
+<script src="/live.js"></script>
+<script>
+const get = id => document.getElementById(id);
+const form = document.querySelector('form');
+const bands = {bass:'Bass · 120 Hz', mid:'Mid · 1 kHz', treble:'Treble · 6 kHz'};
+for (const [key, title] of Object.entries(bands)) {
+  get('eq').insertAdjacentHTML('beforeend',
+    '<label><span class="row">'+title+'<output>0 dB</output></span>'+
+    '<input type="range" min="-12" max="12" value="0" name="'+key+'"></label>');
+}
+let source = null;
+let format = 'wav';
+function clearResult() {
+  get('preview').firstElementChild?.pause();
+  get('result').hidden = true;
+  get('preview').replaceChildren();
+  if (get('download').hasAttribute('href')) URL.revokeObjectURL(get('download').href);
+  get('download').removeAttribute('href');
+  get('status').textContent = '';
+}
+function refresh() {
+  clearResult();
+  get('freq').disabled = !get('enabled').checked;
+  for (const slider of form.querySelectorAll('[type=range]')) {
+    slider.parentNode.querySelector('output').value = slider.value + (slider.name === 'noise' ? '%' : ' dB');
+  }
+  updateAudio();
+}
+function player(container, url) {
+  get(container).firstElementChild?.pause();
+  const media = document.createElement(format === 'mp4' ? 'video' : 'audio');
+  media.controls = true;
+  media.src = url;
+  get(container).replaceChildren(media);
+}
+form.oninput = event => {
+  if (event.target === get('bypass')) updateAudio();
+  else refresh();
+};
+get('reset').onclick = () => {
+  for (const slider of get('eq').querySelectorAll('[type=range]')) slider.value = 0;
+  refresh();
+};
+get('choose').onclick = () => get('file').click();
+get('file').onchange = event => {
+  const file = event.target.files[0];
+  if (!file) return;
+  if (!/\.(mp4|wav|mp3)$/i.test(file.name) || !file.size || file.size > 250*1024**2) {
+    get('status').textContent = 'Chọn tệp MP4, WAV hoặc MP3 hợp lệ tối đa 250 MB.';
+    return;
+  }
+  if (source) URL.revokeObjectURL(get('original').firstElementChild.src);
+  source = file;
+  format = /\.mp4$/i.test(file.name) ? 'mp4' : 'wav';
+  get('name').textContent = file.name;
+  get('enabled').checked = false;
+  get('bypass').checked = false;
+  disconnectAudio();
+  player('original', URL.createObjectURL(file));
+  refresh();
+};
+document.addEventListener('play', event => {
+  if (event.target === get('original').firstElementChild) startAudio(event.target);
+  for (const media of document.querySelectorAll('audio,video')) {
+    if (event.target !== media) media.pause();
+  }
+}, true);
+form.onsubmit = async event => {
+  event.preventDefault();
+  clearResult();
+  const params = new URLSearchParams(new FormData(form));
+  params.set('format', format);
+  if (get('enabled').checked) {
+    const values = get('freq').value.split(',').map(Number);
+    if (values.length > 12 || values.some(n => !Number.isInteger(n) || n < 20 || n > 20000)) {
+      get('status').textContent = 'Kiểm tra lại danh sách tần số. Ví dụ 50, 100.';
+      return;
+    }
+    for (const value of values) params.append('notch', value);
+  }
+  form.querySelector('fieldset').disabled = true;
+  get('status').textContent = 'Đang xử lý…';
+  try {
+    const body = source || await (await fetch('/sample.wav')).blob();
+    const response = await fetch('/process?' + params, {method:'POST', body});
+    if (!response.ok) throw new Error();
+    const url = URL.createObjectURL(await response.blob());
+    player('preview', url);
+    get('download').href = url;
+    get('download').download = 'da-xu-ly.' + format;
+    get('result').hidden = false;
+    get('status').textContent = '';
+    get('result').scrollIntoView({block:'nearest'});
+  } catch {
+    get('status').textContent = 'Xử lý thất bại. Kiểm tra kết nối tới web.py và tệp có âm thanh.';
+  } finally {
+    form.querySelector('fieldset').disabled = false;
+  }
+};
+</script>
+</html>
