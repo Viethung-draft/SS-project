@@ -2,6 +2,11 @@
 
 Đồ án môn **Tín hiệu và hệ thống**. Nhóm xây dựng ứng dụng web giúp người quay video ca nhạc tìm tiếng ù trên phổ tần số, giảm tiếng rè và điều chỉnh âm sắc. Bạn có thể nghe thay đổi ngay khi video đang phát, so sánh với bản gốc rồi lưu kết quả thành một tệp mới.
 
+## Tài liệu đồ án
+
+- [Tải báo cáo cuối kỳ (Word, DOCX)](https://raw.githubusercontent.com/Viethung-draft/SS-project/main/BaoCao_CuoiKy_XuLyAmThanh.docx)
+- [Tải bài thuyết trình (PowerPoint, 20 slide, PPTX)](https://raw.githubusercontent.com/Viethung-draft/SS-project/main/ThuyetTrinh_XuLyAmThanh_HUST_v4.pptx)
+
 ## Thành viên nhóm
 
 | Họ và tên | Mã số sinh viên |
